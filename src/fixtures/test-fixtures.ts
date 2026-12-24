@@ -4,11 +4,12 @@ import { CheckoutPage } from '../pages/CheckoutPage';
 import { InventoryPage } from '../pages/InventoryPage';
 import { LoginPage } from '../pages/LoginPage';
 import { Menu } from '../pages/Menu';
-import { users } from '../data/users';
+import { expect } from '../matchers/expect';
 
 /**
  * Fixtures replace beforeEach boilerplate.
- * `loggedInInventory` gives each test a fresh authenticated session.
+ * `loggedInInventory` relies on the `setup` project: the authenticated session
+ * saved to .auth/user.json is already in the context, so the test only navigates.
  */
 type Fixtures = {
   loginPage: LoginPage;
@@ -40,13 +41,14 @@ export const test = base.extend<Fixtures>({
     await use(new Menu(page));
   },
 
-  loggedInInventory: async ({ page, loginPage }, use) => {
-    await loginPage.goto();
-    await loginPage.login(users.standard.username, users.standard.password);
+  loggedInInventory: async ({ page }, use) => {
+    // The setup project (tests/auth.setup.ts) signed in once and saved
+    // storageState; browser projects reuse it, so no UI login happens here.
     const inventory = new InventoryPage(page);
+    await inventory.openDirectly();
     await inventory.expectLoaded();
     await use(inventory);
   },
 });
 
-export { expect } from '@playwright/test';
+export { expect };

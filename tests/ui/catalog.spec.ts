@@ -15,7 +15,7 @@ test.describe('SUITE-02 Product catalogue', () => {
   test('TC-CAT-03 sorts name Z to A', async ({ loggedInInventory }) => {
     await loggedInInventory.sortBy('za');
 
-    await loggedInInventory.expectProductNames([...allProductNames].reverse());
+    await loggedInInventory.expectProductNames(allProductNames.toReversed());
   });
 
   test('TC-CAT-04 sorts price low to high', async ({ loggedInInventory }) => {

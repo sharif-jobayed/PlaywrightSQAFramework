@@ -1,6 +1,6 @@
-# Playwright SQA Framework
+# PlaywrightSQAFramework
 
-[![Tests](https://github.com/sharif-jobayed/playwright-qa-framework/actions/workflows/ci.yml/badge.svg?branch=sj-main)](https://github.com/sharif-jobayed/playwright-qa-framework/actions/workflows/ci.yml)
+[![Tests](https://github.com/sharif-jobayed/PlaywrightSQAFramework/actions/workflows/ci.yml/badge.svg?branch=sj-main)](https://github.com/sharif-jobayed/PlaywrightSQAFramework/actions/workflows/ci.yml)
 
 End-to-end UI and REST API test automation in TypeScript for [saucedemo.com](https://www.saucedemo.com).
 The suite was rebuilt from a manual test plan: browser exploration with Playwright MCP, the Playwright
@@ -13,7 +13,11 @@ planner workflow, an Excel artifact set, then generator/healer-driven automation
   assertions; page objects expose behaviour methods only.
 - **Playwright preferred locators**: `getByRole`, `getByText`, `getByLabel`; a class selector only to
   scope a product card that has no ARIA role.
-- **TypeScript discipline**: strict mode, `tsc --noEmit` clean.
+- **Playwright-first features**: one-time `storageState` auth via a setup project, `test.step` (boxed)
+  for readable reports, a custom `toBeSorted()` matcher via `expect.extend`, and `testInfo.attach()`
+  for API request/response payloads.
+- **TypeScript discipline**: strict mode, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`,
+  ES2023, `tsc --noEmit` clean.
 - **API testing**: schema checks, status codes, negative cases, auth token validation, payload echo.
 - **Cross-browser**: same UI specs run in Chromium and Firefox.
 - **CI/CD**: GitHub Actions matrix runs UI + API suites on every push and PR.
@@ -24,8 +28,8 @@ planner workflow, an Excel artifact set, then generator/healer-driven automation
 
 | Layer | Choice | Why |
 | --- | --- | --- |
-| Runner | Playwright Test 1.65.1 | One runner for UI and API, built-in parallel execution |
-| Language | TypeScript (strict) | Type safety in page objects and fixtures |
+| Runner | Playwright Test 1.66.1 | One runner for UI and API, built-in parallel execution |
+| Language | TypeScript (strict, ES2023) | Type safety in page objects and fixtures |
 | UI under test | saucedemo.com | Public demo with stable DOM and published credentials |
 | API under test | JSONPlaceholder, DummyJSON | Public REST APIs, no setup cost |
 | Manual artifacts | `artifacts/manual-testing/*.xlsx` | Editable plan, suites, cases, traceability, defect log |
@@ -37,7 +41,7 @@ No Docker required. No paid services. Runs on Debian 13 with Node 24.
 ## Structure
 
 ```text
-playwright-qa-framework/
+PlaywrightSQAFramework/
 ├── .github/workflows/ci.yml       # CI matrix: chromium, firefox, api
 ├── artifacts/manual-testing/
 │   └── SauceDemo-Manual-Test-Artifacts.xlsx
@@ -46,11 +50,13 @@ playwright-qa-framework/
 │   └── healer-log.md              # failures, root causes, fixes
 ├── scripts/generate-manual-artifacts.py  # rebuilds the workbook, stdlib only
 ├── src/
-│   ├── api/ApiClient.ts           # typed wrapper over APIRequestContext
+│   ├── api/ApiClient.ts           # typed wrapper over APIRequestContext (+ report attachments)
 │   ├── data/                      # users, products, prices, checkout data
-│   ├── fixtures/test-fixtures.ts  # page objects + authenticated session
+│   ├── fixtures/test-fixtures.ts  # page objects + storageState-backed inventory session
+│   ├── matchers/expect.ts         # custom toBeSorted() matcher via expect.extend
 │   └── pages/                     # BasePage, Login, Inventory, Cart, Checkout, Menu
 ├── tests/
+│   ├── auth.setup.ts              # one-time UI login; saves .auth/user.json
 │   ├── api/                       # users API, auth API
 │   └── ui/                        # auth, catalog, cart, checkout, navigation
 ├── playwright.config.ts
@@ -66,6 +72,7 @@ flowchart LR
     P --> X[Excel: plan, suites, cases, traceability]
     X --> G[Generator: specs per case]
     G --> A[Specs]
+    S[setup: login → storageState] --> A
     A --> F[Fixtures]
     F --> O[Page Objects]
     O --> L[getByRole / getByText]
@@ -73,6 +80,21 @@ flowchart LR
     A --> R[HTML / JUnit / Allure]
     A --> H[Healer log]
     I[GitHub Actions] --> A
+```
+
+### Auth reuse (storageState)
+
+Authenticated UI tests do **not** log in through the form. A Playwright setup project
+(`tests/auth.setup.ts`) signs in once, saves the browser context to `.auth/user.json` (gitignored),
+and the `chromium`/`firefox` projects reuse that `storageState`. The login suite opts out explicitly
+with an empty `storageState` because it tests the login form itself.
+
+```mermaid
+flowchart TD
+    A[setup project] -->|login via UI, once| B[.auth/user.json]
+    B --> C[chromium project]
+    B --> D[firefox project]
+    E[SUITE-01 auth tests] -->|test.use empty storageState| F[clean session]
 ```
 
 ## Manual testing workflow
@@ -116,12 +138,13 @@ npm test
 
 | Command | Runs |
 | --- | --- |
-| `npm test` | All 54 tests; headless by default |
+| `npm test` | All suites; headless by default |
 | `npm run test:headless` | Explicit headless run (`PW_HEADED=0`) |
 | `npm run test:headed` | Visible browser (`PW_HEADED=1`); needs display |
-| `npm run test:ui` | UI specs only |
+| `npm run ui-mode` | Playwright UI Mode for interactive debugging |
+| `npm run test:ui` | UI specs only (runs setup dependency first) |
 | `npm run test:api` | API specs only |
-| `npm run test:chromium` | Chromium project only |
+| `npm run test:chromium` | Chromium project only (runs setup dependency first) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run artifacts` | Rebuild the Excel workbook |
 | `npm run report` | Open the HTML report |
@@ -145,24 +168,30 @@ npx playwright test --grep TC-CHK-06
 ## Design decisions
 
 1. **Manual first.** No automated case exists without a written case ID, steps and expected result.
-2. **Fixtures over `beforeEach`.** `loggedInInventory` gives each test a fresh authenticated page.
-3. **Strict POM.** Every locator is `private` in a page object. Specs call methods such as
+2. **storageState over UI login.** `tests/auth.setup.ts` signs in once and saves `.auth/user.json`;
+   browser projects depend on `setup` and reuse the session. Login-form tests opt out with an empty
+   storage state.
+3. **Fixtures over `beforeEach`.** `loggedInInventory` gives each test a ready authenticated page via
+   the saved session, not by re-running the login flow.
+4. **Strict POM.** Every locator is `#private` in a page object. Specs call methods such as
    `expectCartCount(1)`, `expectItemNames([...])` and `expectAtCart()`. No `getByRole`, `locator()`,
    `page.goto`, `expect(page)` or `expect()` lives in `tests/ui`.
-4. **User-facing locators.** `getByRole`/`getByText` keep page objects readable and resilient to markup refactors.
-5. **Class selectors only for scoping.** Product cards and price/name collections have no ARIA role;
+5. **User-facing locators.** `getByRole`/`getByText` keep page objects readable and resilient to markup refactors.
+6. **Class selectors only for scoping.** Product cards and price/name collections have no ARIA role;
    every action inside them still uses `getByRole`.
-6. **Data lives in `src/data`.** Test inputs are readable and reusable; credentials never appear inside specs.
-7. **Soft assertions for request logging.** `ApiClient` attaches a non-fatal status check so a 5xx is
-   visible without masking the real failure.
-8. **Retries only in CI.** Local runs fail fast. CI retries twice to absorb public-demo flakiness.
-9. **Separate `api` project.** API specs do not launch a browser; CI runs them as a distinct job.
+7. **Boxed steps for POMs.** Key page-object flows use `test.step(..., { box: true })` so reports show
+   the action (`Sign in`, `Fill checkout information`) instead of internal locator noise.
+8. **Data lives in `src/data`.** Test inputs are readable and reusable; credentials never appear inside specs.
+9. **Custom matchers where they read better.** `toBeSorted()` (via `expect.extend`) replaces ad-hoc sort-compare logic.
+10. **API payloads attached to reports.** `ApiClient` attaches the response body with `testInfo.attach()` and uses a soft 5xx check so failures are diagnosable without masking the real error.
+11. **Retries only in CI.** Local runs fail fast. CI retries twice to absorb public-demo flakiness.
+12. **Separate `api` project.** API specs do not launch a browser; CI runs them as a distinct job.
 
 ## Current scope
 
-- 54 tests = 24 UI cases × Chromium + Firefox (48) + 6 API tests.
+- 24 UI cases × Chromium + Firefox + 6 API tests (+ 1 setup login) = 55 executions per full run.
 - 29 manual cases; 27 automated, 2 E2E/manual. Every automated case has a `TC-*` title.
-- 3 projects: `chromium`, `firefox`, `api`.
+- 4 projects: `setup`, `chromium`, `firefox`, `api`.
 - Public targets only; no credentials beyond public demo accounts.
 
 ## Honest limitations
