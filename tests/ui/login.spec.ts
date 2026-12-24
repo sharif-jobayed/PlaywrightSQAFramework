@@ -2,6 +2,10 @@ import { test } from '../../src/fixtures/test-fixtures';
 import { invalidCredentials, users } from '../../src/data/users';
 
 test.describe('SUITE-01 Authentication', () => {
+  // These tests exercise the login form itself, so they must start logged out:
+  // an empty storageState opts this suite out of the shared authenticated session.
+  test.use({ storageState: { cookies: [], origins: [] } });
+
   test('TC-AUTH-01 standard user signs in @smoke', async ({ loginPage, inventoryPage }) => {
     await loginPage.goto();
     await loginPage.login(users.standard.username, users.standard.password);
@@ -33,13 +37,13 @@ test.describe('SUITE-01 Authentication', () => {
     await loginPage.expectError(/password is required/i);
   });
 
-  test('TC-AUTH-06 logout ends the session', async ({
-    loggedInInventory,
-    loginPage,
-    menu,
-    inventoryPage,
-  }) => {
-    await loggedInInventory.expectLoaded();
+  test('TC-AUTH-06 logout ends the session', async ({ loginPage, menu, inventoryPage }) => {
+    // Inline UI login: this suite runs with a clean state, so the shared
+    // setup session cannot be reused for a logout test.
+    await loginPage.goto();
+    await loginPage.login(users.standard.username, users.standard.password);
+    await inventoryPage.expectLoaded();
+
     await menu.open();
     await menu.logout();
 

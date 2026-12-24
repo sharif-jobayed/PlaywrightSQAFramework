@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
 
+// Shared authenticated session captured by the setup project.
+const STORAGE_STATE = '.auth/user.json';
+
 export default defineConfig({
   testDir: './tests',
   fullyParallel: true,
@@ -30,15 +33,22 @@ export default defineConfig({
   },
 
   projects: [
+    // Signs in once via tests/auth.setup.ts and saves the session to STORAGE_STATE.
+    {
+      name: 'setup',
+      testMatch: /auth\.setup\.ts/,
+    },
     {
       name: 'chromium',
       testIgnore: /tests\/api\/.*/,
-      use: { ...devices['Desktop Chrome'] },
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Chrome'], storageState: STORAGE_STATE },
     },
     {
       name: 'firefox',
       testIgnore: /tests\/api\/.*/,
-      use: { ...devices['Desktop Firefox'] },
+      dependencies: ['setup'],
+      use: { ...devices['Desktop Firefox'], storageState: STORAGE_STATE },
     },
     {
       name: 'api',

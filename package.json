@@ -1,7 +1,7 @@
 {
-  "name": "playwright-qa-framework",
+  "name": "playwrightsqaframework",
   "version": "1.0.0",
-  "description": "E2E + API test automation framework: Playwright Test, TypeScript, Page Object Model, fixtures, CI.",
+  "description": "E2E + API test automation framework: Playwright Test, TypeScript, Page Object Model, fixtures, storageState auth reuse, CI.",
   "private": true,
   "scripts": {
     "test": "playwright test",
@@ -10,12 +10,13 @@
     "test:chromium": "playwright test --project=chromium",
     "test:headless": "PW_HEADED=0 playwright test",
     "test:headed": "PW_HEADED=1 playwright test",
+    "ui-mode": "playwright test --ui",
     "report": "playwright show-report",
     "typecheck": "tsc --noEmit",
     "artifacts": "python3 scripts/generate-manual-artifacts.py"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.66.1",
     "@types/node": "^24.0.0",
     "allure-playwright": "^3.4.1",
     "typescript": "^5.9.0"

@@ -1,30 +1,32 @@
-import { expect, Locator, Page } from '@playwright/test';
+import { expect } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { BasePage } from './BasePage';
+import { expect as extendedExpect } from '../matchers/expect';
 
 export type SortOption = 'az' | 'za' | 'lohi' | 'hilo';
 
 export class InventoryPage extends BasePage {
-  private readonly cartLink: Locator;
-  private readonly cartBadge: Locator;
-  private readonly sortDropdown: Locator;
-  private readonly pageTitle: Locator;
-  private readonly productNames: Locator;
-  private readonly productPrices: Locator;
+  readonly #cartLink: Locator;
+  readonly #cartBadge: Locator;
+  readonly #sortDropdown: Locator;
+  readonly #pageTitle: Locator;
+  readonly #productNames: Locator;
+  readonly #productPrices: Locator;
 
   constructor(page: Page) {
     super(page);
-    this.cartLink = page.getByRole('button', { name: /^Cart,/ });
-    this.cartBadge = this.cartLink.locator('[data-test="shopping-cart-badge"]');
-    this.sortDropdown = page.getByRole('combobox', { name: 'Sort products' });
-    this.pageTitle = page.getByText('Products', { exact: true });
-    this.productNames = page.locator('.inventory_item_name');
-    this.productPrices = page.locator('.inventory_item_price');
+    this.#cartLink = page.getByRole('button', { name: /^Cart,/ });
+    this.#cartBadge = this.#cartLink.locator('[data-test="shopping-cart-badge"]');
+    this.#sortDropdown = page.getByRole('combobox', { name: 'Sort products' });
+    this.#pageTitle = page.getByText('Products', { exact: true });
+    this.#productNames = page.locator('.inventory_item_name');
+    this.#productPrices = page.locator('.inventory_item_price');
   }
 
   async expectLoaded(): Promise<void> {
     await this.expectUrl(/inventory\.html/);
-    await expect(this.pageTitle).toBeVisible();
-    await expect(this.productNames).toHaveCount(6);
+    await expect(this.#pageTitle).toBeVisible();
+    await expect(this.#productNames).toHaveCount(6);
   }
 
   async expectNotAtInventory(): Promise<void> {
@@ -36,11 +38,11 @@ export class InventoryPage extends BasePage {
   }
 
   async names(): Promise<string[]> {
-    return this.productNames.allTextContents();
+    return this.#productNames.allTextContents();
   }
 
   async prices(): Promise<number[]> {
-    const raw = await this.productPrices.allTextContents();
+    const raw = await this.#productPrices.allTextContents();
     return raw.map((value) => Number(value.replace('$', '')));
   }
 
@@ -53,14 +55,13 @@ export class InventoryPage extends BasePage {
   }
 
   async expectPricesSorted(direction: 'asc' | 'desc'): Promise<void> {
-    const values = await this.prices();
-    const sorted = [...values].sort((a, b) => (direction === 'asc' ? a - b : b - a));
-    expect(values).toEqual(sorted);
+    // Custom matcher from src/matchers/expect.ts.
+    await extendedExpect(await this.prices()).toBeSorted(direction);
   }
 
   async expectEdgeNames(first: string, last: string): Promise<void> {
     const names = await this.names();
-    expect(names[0]).toBe(first);
+    expect(names.at(0)).toBe(first);
     expect(names.at(-1)).toBe(last);
   }
 
@@ -78,23 +79,23 @@ export class InventoryPage extends BasePage {
 
   async expectCartCount(count: number): Promise<void> {
     if (count === 0) {
-      await expect(this.cartBadge).toHaveCount(0);
-      await expect(this.cartLink).toHaveAttribute('aria-label', 'Cart, empty');
+      await expect(this.#cartBadge).toHaveCount(0);
+      await expect(this.#cartLink).toHaveAttribute('aria-label', 'Cart, empty');
       return;
     }
-    await expect(this.cartBadge).toHaveText(String(count));
+    await expect(this.#cartBadge).toHaveText(String(count));
   }
 
   async sortBy(option: SortOption): Promise<void> {
-    await this.sortDropdown.selectOption(option);
+    await this.#sortDropdown.selectOption(option);
   }
 
   async expectSort(option: SortOption): Promise<void> {
-    await expect(this.sortDropdown).toHaveValue(option);
+    await expect(this.#sortDropdown).toHaveValue(option);
   }
 
   async openCart(): Promise<void> {
-    await this.cartLink.click();
+    await this.#cartLink.click();
   }
 
   async openProduct(name: string): Promise<void> {
